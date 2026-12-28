@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="description" content="Portafolio musical de Y4NDRO. Escucha trabajos de mezcla y masterización, créditos e instrumentales.">
+<title>Y4NDRO — Portafolio musical</title>
+<link rel="stylesheet" href="styles.css">
+<script src="tracks.js" defer></script>
+<script src="portfolio.js" defer></script>
+</head>
+<body>
+<header class="header"><a href="./" class="brand">Y4NDRO</a><a href="#trabajos">Escuchar</a></header>
+<main>
+<section class="hero">
+<div class="hero-content"><p class="eyebrow"><span></span> Portafolio musical</p><h1>Y4NDRO</h1><p class="intro">Mezcla, masterización y producción musical por Santiago Yáñez.</p></div>
+</section>
+<section class="works" id="trabajos" aria-label="Trabajos musicales">
+<div class="tabs" role="group" aria-label="Categorías">
+<button type="button" data-category="mix-master" aria-pressed="true">Mix &amp; Master</button>
+<button type="button" data-category="creditos" aria-pressed="false">Créditos</button>
+<button type="button" data-category="beats" aria-pressed="false">Beat Tape</button>
+</div>
+<div class="section-head"><h2 id="category-title">Mix &amp; Master</h2><label id="genre-control" hidden>Género<select id="genre"></select></label></div>
+<details id="notice">
+<summary>Aviso sobre las mezclas</summary>
+<div class="notice-body">
+<p>Este portafolio tiene como objetivo mostrar exclusivamente mis habilidades, técnicas y criterio en mezcla de audio.</p>
+<p>Algunas de las canciones incluidas en este portafolio no son producciones originales en las que yo haya participado, por lo que no me atribuyo créditos de composición, grabación, producción, interpretación ni propiedad sobre dichas obras.</p>
+<p>Los multitracks utilizados para realizar estas mezclas fueron obtenidos de recursos educativos, bibliotecas de multitracks disponibles en línea o proporcionados por mis profesores con fines académicos y de práctica.</p>
+<p>A menos que se indique lo contrario, mi participación en estos proyectos se limita al proceso de mezcla, incluyendo aspectos como balance de niveles, paneo, ecualización, compresión, procesamiento dinámico, efectos, automatización y tratamiento sonoro general.</p>
+<p>Todos los derechos y créditos originales pertenecen a sus respectivos artistas, compositores, productores, músicos, ingenieros y titulares de derechos de autor.</p>
+<p>Estas mezclas se presentan únicamente con fines educativos y de portafolio, con el propósito de demostrar mis habilidades técnicas, desarrollo y enfoque creativo en la mezcla de audio.</p>
+</div>
+</details>
+<p id="status" role="status"></p>
+<div id="catalog"></div>
+</section>
+</main>
+<footer>© Y4NDRO</footer>
+</body>
+</html>
