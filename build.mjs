@@ -20,10 +20,26 @@ async function indexAudio(category, folders = []) {
     }
     const extension = extname(entry.name);
     if (!entry.isFile() || !audioFormats.has(extension.toLowerCase())) continue;
-    if (folders.length !== 2) {
-      throw new Error(`Organiza ${join(directory, entry.name)} como audio/${category}/Género/Artista/Canción.ext`);
+       const stem = entry.name.slice(0, -extension.length);
+    let [genre = 'Sin género', artist = 'Artista no indicado'] = folders;
+    let title = stem;
+
+    if (folders.length < 2) {
+      const parts = stem.split(/[:：]/).map(part => part.trim());
+
+      if (/^(mix[ &-]*master|cr[eé]ditos|beats?|beat tape)$/i.test(parts[0])) {
+        parts.shift();
+      }
+
+      if (folders.length === 0 && parts.length >= 3 && parts.every(Boolean)) {
+        genre = parts.shift();
+        artist = parts.pop();
+        title = parts.join(': ');
+      } else if (folders.length === 1 && parts.length >= 2 && parts.every(Boolean)) {
+        artist = parts.pop();
+        title = parts.join(': ');
+      }
     }
-    const [genre, artist] = folders;
     tracks.push({
       category,
       genre,
