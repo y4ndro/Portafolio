@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="description" content="Portafolio musical de Y4NDRO. Mezcla, masterización, créditos y beats.">
+<title>Y4NDRO — Portafolio musical</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Simonetta:wght@400;900&amp;family=Bodoni+Moda:opsz,wght@6..96,400;6..96,600&amp;display=swap" rel="stylesheet"><link rel="stylesheet" href="styles.css">
+<script src="tracks.js" defer></script><script>document.addEventListener("DOMContentLoaded", () => {
+const Context = window.AudioContext || window.webkitAudioContext;
+const tracks = window.Y4NDRO_TRACKS ?? [];
+const tabs = [...document.querySelectorAll('.audio-tab')];
+const trackList = document.getElementById('tracks');
+const labels = { mix: 'Mix & Master', credits: 'Créditos', beats: 'Beat Tape' };
+const categories = { mix: 'mix-master', credits: 'creditos', beats: 'beats' };
+const collator = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
+const genreKey = genre => genre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+
+function makeTrackPlayer(track,row){
+ const player=document.createElement('audio');player.hidden=true;player.preload='none';player.src=track.src;player.volume=1;
+ const controls=document.createElement('div');controls.className='custom-audio';
+ const play=document.createElement('button');play.type='button';play.className='track-play';play.setAttribute('aria-label','Reproducir '+track.title);
+ play.addEventListener('click',()=>row.querySelector('.audio-error')?.remove());
+ const wave=document.createElement('div');wave.className='wave-wrap';
+ const bars=document.createElement('div');bars.className='wave-bars';bars.setAttribute('aria-hidden','true');
+ const barNodes=[];for(let i=0;i<64;i++){const bar=document.createElement('i');bar.style.setProperty('--h','22%');bars.append(bar);barNodes.push(bar);}
+ const seek=document.createElement('input');seek.type='range';seek.min=0;seek.max=1000;seek.value=0;seek.step=1;seek.className='wave-seek';seek.setAttribute('aria-label','Avanzar o retroceder en '+track.title);
+ const times=document.createElement('span');times.className='track-time';times.textContent='0:00 / —';
+ wave.append(bars,seek);controls.append(play,wave,times);
+ const fmt=t=>Number.isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'—';
+ let waveformStarted=false;
+ function sync(){
+  const fraction=Number.isFinite(player.duration)&&player.duration>0?player.currentTime/player.duration:0;
+  seek.value=String(Math.round(fraction*1000));barNodes.forEach((bar,i)=>bar.classList.toggle('played',i/64<fraction));
+  seek.setAttribute('aria-valuetext',fmt(player.currentTime)+' de '+fmt(player.duration));times.textContent=fmt(player.currentTime)+' / '+fmt(player.duration);
+  play.innerHTML=player.paused?'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l12-7z"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h4v14H7zm7 0h4v14h-4z"/></svg>';
+  play.setAttribute('aria-label',(player.paused?'Reproducir ':'Pausar ')+track.title);
+ }
+ async function loadWaveform(){
+  if(waveformStarted||!Context)return;waveformStarted=true;
+  try{const res=await fetch(track.src);if(!res.ok)return;const context=new Context();try{const buffer=await context.decodeAudioData(await res.arrayBuffer());if(!row.isConnected)return;const samples=buffer.getChannelData(0),step=Math.max(1,Math.floor(samples.length/64));let peaks=[];
+    for(let i=0;i<64;i++){let peak=0;for(let j=i*step;j<Math.min(samples.length,(i+1)*step);j+=Math.max(1,Math.floor(step/400)))peak=Math.max(peak,Math.abs(samples[j]));peaks.push(peak);}
+    const max=Math.max(...peaks,.01);peaks.forEach((p,i)=>barNodes[i].style.setProperty('--h',(12+88*Math.sqrt(p/max))+'%'));
+  }finally{context.close().catch(()=>{});}}catch{}
+ }
+ function error(){if(!row.querySelector('.audio-error')){const p=document.createElement('p');p.className='audio-error';p.setAttribute('role','status');p.textContent='No se pudo reproducir esta pista. Comprueba que el archivo original se pueda abrir como audio.';row.append(p);}sync();}
+ play.addEventListener('click',()=>{if(!player.paused){player.pause();return;}document.querySelectorAll('#tracks audio').forEach(other=>{if(other!==player)other.pause();});player.play().catch(failure=>{if(failure.name!=='AbortError')error();});});
+ seek.addEventListener('input',()=>{if(Number.isFinite(player.duration)){player.currentTime=Number(seek.value)/1000*player.duration;sync();}});
+ player.addEventListener('play',()=>{document.querySelectorAll('#tracks audio').forEach(other=>{if(other!==player)other.pause();});sync();loadWaveform();});
+ for(const event of ['pause','timeupdate','loadedmetadata','durationchange','ended'])player.addEventListener(event,sync);
+ player.addEventListener('error',error);sync();row.append(player,controls);
+}
+
+function normalizeTrack(track) {
+  let { title, artist, genre } = track;
+  const parts = title.split(/[:：]|\s+[–—-]\s+/).map(part => part.trim()).filter(Boolean);
+  const hasCategory = /^(mix[ &-]*master|cr[eé]ditos|beats?|beat tape)$/i.test(parts[0] || '');
+  if (hasCategory) parts.shift();
+
+  // A legacy folder layout may have put the song in the artist field.
+  if (hasCategory && genreKey(genre) === 'audio' && parts.length >= 2 && artist && artist !== 'Artista no indicado') {
+    const song = artist;
+    genre = parts.shift();
+    artist = parts.join(' — ');
+    title = song;
+    return { ...track, title, artist, genre };
+  }
+  if (genreKey(genre) === 'audio') genre = 'Sin género';
+
+  if (genre === 'Sin género' && artist === 'Artista no indicado' && parts.length >= 3) {
+    genre = parts.shift();
+    artist = parts.pop();
+    title = parts.join(' — ');
+  } else if (parts.length > 1 && genreKey(parts[0]) === genreKey(genre)) {
+    parts.shift();
+    if (parts.length > 1 && genreKey(parts.at(-1)) === genreKey(artist)) parts.pop();
+    if (parts.length > 1 && genreKey(parts[0]) === genreKey(artist)) parts.shift();
+    title = parts.join(' — ');
+  }
+  return { ...track, title, artist, genre };
+}
+
+function showAudio(category) {
+  trackList.querySelectorAll('audio').forEach(player => player.pause());
+  trackList.replaceChildren();
+  const notice = document.getElementById('notice');
+  notice.hidden = category !== 'mix';
+  if (notice.hidden) notice.open = false;
+  document.getElementById('audio-heading').textContent = labels[category].toUpperCase();
+  document.getElementById('audio-panel').setAttribute('aria-labelledby', 'audio-' + category);
+  const center = document.getElementById('record-center');
+  center.innerHTML = category === 'credits' ? 'Y4' : '<svg viewBox="0 0 64 64"><use href="#icon-' + (category === 'beats' ? 'mpc' : 'mixer') + '"/></svg>';
+
+  tabs.forEach(tab => {
+    const key = tab.dataset.audio;
+    const selected = key === category;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    tab.querySelector('.audio-count').textContent = String(tracks.filter(track => track.category === categories[key]).length).padStart(2, '0');
+  });
+
+  const catalog = tracks
+    .filter(track => track.category === categories[category])
+    .map(normalizeTrack);
+
+  const genres = new Map();
+  for (const track of catalog) genres.set(genreKey(track.genre), track.genre);
+
+  const filters = document.getElementById('genre-filters');
+  filters.replaceChildren();
+  filters.hidden = !genres.size;
+
+  function renderGenre(key) {
+    trackList.querySelectorAll('audio').forEach(player => player.pause());
+    trackList.replaceChildren();
+    for (const button of filters.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.genre === key));
+    }
+    const visible = catalog.filter(track => !key || genreKey(track.genre) === key);
+    if (!visible.length) {
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = 'Aún no hay pistas en esta sección.';
+      trackList.append(empty);
+      return;
+    }
+    visible.forEach((track, index) => {
+      const row = document.createElement('div');
+      row.className = 'track audio-enter';
+      row.style.setProperty('--track-delay', Math.min(index, 5) * 50 + 'ms');
+      const title = document.createElement('div');
+      title.className = 'track-name';
+      title.textContent = track.title;
+      const artist = document.createElement('p');
+      artist.className = 'track-artist';
+      artist.textContent = track.artist;
+      row.append(title, artist);
+      makeTrackPlayer(track, row);
+      trackList.append(row);
+    });
+  }
+
+  for (const [key, label] of [['', 'Todos'], ...[...genres].sort((a,b) => collator.compare(a[1], b[1]))]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'genre-filter';
+    button.dataset.genre = key;
+    button.textContent = label;
+    button.addEventListener('click', () => renderGenre(key));
+    filters.append(button);
+  }
+  renderGenre('');
+
+}
+
+tabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => showAudio(tab.dataset.audio));
+  tab.addEventListener('keydown', event => {
+    const target = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    showAudio(tabs[target].dataset.audio);
+    tabs[target].focus();
+  });
+});
+
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const revealObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (entry.isIntersecting) {
+      entry.target.classList.remove('scroll-pending');
+      revealObserver.unobserve(entry.target);
+    }
+  }
+}, { threshold: .06 }) : null;
+
+function revealOnScroll(element) {
+  if (!reducedMotion.matches && revealObserver) {
+    element.classList.add('scroll-pending', 'scroll-reveal');
+    revealObserver.observe(element);
+  }
+}
+
+const ribbonTracks = [...document.querySelectorAll('.ribbon-band .ticker')];
+function sizeRibbons() {
+  ribbonTracks.forEach((track, index) => {
+    const group = track.firstElementChild;
+    const width = group.getBoundingClientRect().width;
+    if (!width) return;
+    const count = Math.ceil(track.parentElement.clientWidth / width) + 2;
+    while (track.children.length < count) track.append(group.cloneNode(true));
+    track.style.setProperty('--ribbon-distance', width + 'px');
+    track.style.setProperty('--ribbon-duration', width / (index ? 20 : 23) + 's');
+  });
+}
+sizeRibbons();
+document.fonts?.ready.then(sizeRibbons);
+window.addEventListener('resize', sizeRibbons, { passive: true });
+
+const hero = document.querySelector('.hero');
+if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+  hero.addEventListener('pointermove', event => {
+    if (reducedMotion.matches) return;
+    const bounds = hero.getBoundingClientRect();
+    hero.style.setProperty('--light-x', (event.clientX - bounds.left) + 'px');
+    hero.style.setProperty('--light-y', (event.clientY - bounds.top) + 'px');
+    hero.classList.add('cursor-lit');
+  }, { passive: true });
+  hero.addEventListener('pointerleave', () => hero.classList.remove('cursor-lit'));
+}
+
+document.querySelectorAll('#trabajos > .section-top, .audio-tabs, #contacto > div').forEach(revealOnScroll);
+showAudio('mix');
+
+});</script>
+<style>
+#trabajos .playlist{background:radial-gradient(ellipse at 100% 0%,#efad4212,transparent 52%),var(--panel)}
+#trabajos .track{padding:14px 12px;border:1px solid #ffffff0e;border-radius:8px;background:#0b0b0c65;margin:8px 0}
+#trabajos .genre-filters{max-height:none;overflow:visible;margin:13px 0}
+#contacto{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 0% 100%,#efad4217,transparent 65%)}
+#contacto::before{content:"";position:absolute;z-index:-1;inset:0;background:repeating-linear-gradient(116deg,transparent 0 18px,#efad4211 19px 20px);mask-image:linear-gradient(90deg,transparent 30%,#000 98%);pointer-events:none}
+.contact-icon{display:grid;place-items:center;min-width:48px;min-height:48px;border-radius:50%;border:1px solid #efad4260;background:var(--panel);color:var(--gold);transition:background .2s,color .2s,transform .2s}
+.contact-icon:hover{background:var(--gold);color:#15110a;transform:translateY(-3px)}
+.contact-icon svg{width:22px;height:22px}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden"><defs>
+<symbol id="icon-mpc" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="54" height="44" rx="5"/><rect x="11" y="16" width="24" height="9" rx="1.5"/><path d="M14 21h15M42 17h10M42 23h10"/><rect x="11" y="31" width="9" height="8" rx="1"/><rect x="23" y="31" width="9" height="8" rx="1"/><rect x="35" y="31" width="9" height="8" rx="1"/><rect x="47" y="31" width="6" height="8" rx="1"/><rect x="11" y="42" width="9" height="7" rx="1"/><rect x="23" y="42" width="9" height="7" rx="1"/><rect x="35" y="42" width="9" height="7" rx="1"/><rect x="47" y="42" width="6" height="7" rx="1"/></g></symbol>
+<symbol id="icon-mic" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><rect x="23" y="5" width="18" height="35" rx="9"/><path d="M15 28v4a17 17 0 0 0 34 0v-4M32 49v10M22 59h20M26 16h5M26 22h5M26 28h5"/></g></symbol>
+<symbol id="icon-mixer" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 7v16m0 10v24M32 7v33m0 10v7M50 7v8m0 10v32"/><rect x="8" y="23" width="12" height="10" rx="2"/><rect x="26" y="40" width="12" height="10" rx="2"/><rect x="44" y="15" width="12" height="10" rx="2"/></g></symbol>
+<symbol id="icon-master" viewBox="0 0 64 64"><g fill="currentColor"><path d="M7 31 32 8l25 23h-13L32 20 20 31z"/><path d="M7 49 32 26l25 23h-13L32 38 20 49z"/></g></symbol>
+</defs></svg>
+<header class="nav scrolled"><a class="brand" href="#inicio"><svg viewBox="0 0 194 38" role="img" aria-label="Y4NDRO"><path fill="currentColor" d="M0 3h9l7 12L24 3h9L20 23v12h-9V23z M45 3h9v19h5v7h-5v6h-8v-6H29v-7zm1 10-8 9h8z M64 3h8l16 19V3h9v32h-8L73 16v19h-9z M103 3h13c13 0 19 6 19 16s-6 16-19 16h-13zm9 8v16h4c7 0 10-3 10-8s-3-8-10-8z"/><path fill="currentColor" d="M140 3h16c9 0 13 5 13 11 0 5-3 8-7 10l8 11h-10l-7-10h-5v10h-8zm8 8v7h8c3 0 5-1 5-4s-2-3-5-3z" transform="translate(-2)"/><circle cx="181" cy="19" r="9" fill="none" stroke="#efad42" stroke-width="6"/><circle cx="181" cy="19" r="2" fill="#efad42"/></svg><span>PRODUCCIÓN MUSICAL</span></a><div class="portfolio-nav"><a class="portfolio-link" href="#trabajos">Escuchar</a><a class="portfolio-link" href="#contacto">Contacto</a></div></header>
+<main>
+<section class="hero" id="inicio">
+<div class="hero-media" aria-hidden="true"></div><div class="hero-grid" aria-hidden="true"></div>
+<div class="hero-content">
+<p class="eyebrow"><span class="dot"></span> Portafolio musical</p>
+<h1>Y4NDRO</h1>
+<p>Mezcla, masterización y producción musical por Santiago Yáñez.</p>
+<a class="button gold" href="#trabajos">Escuchar trabajos</a>
+</div>
+</section>
+<div class="strip" aria-label="Mezcla, masterización, créditos y beats">
+<div class="ribbon-trail" aria-hidden="true"><div class="ribbon-fold fold-right"></div><div class="ribbon-fold fold-left"></div><div class="ribbon-band ribbon-diagonal-a"><div class="ticker" aria-hidden="true"><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div></div></div><div class="ribbon-band ribbon-diagonal-b"><div class="ticker" aria-hidden="true"><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div></div></div><div class="ribbon-band ribbon-diagonal-c"><div class="ticker" aria-hidden="true"><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div></div></div></div><div class="ribbon-band ribbon-straight"><div class="ticker" aria-hidden="true"><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div><div class="ticker-group"><span>MEZCLA</span><i>•</i><span>MASTERIZACIÓN</span><i>•</i><span>CRÉDITOS</span><i>•</i><span>BEATS</span><i>•</i></div></div></div></div>
+<section class="section listening" id="trabajos">
+<div class="section-top"><div><h2>Trabajos</h2></div></div>
+<div class="audio-tabs" role="tablist" aria-label="Categorías de trabajos"><button type="button" class="audio-tab" id="audio-mix" role="tab" aria-selected="true" aria-controls="audio-panel" data-audio="mix">Mix &amp; Master <span class="audio-count" aria-hidden="true"></span></button><button type="button" class="audio-tab" id="audio-credits" role="tab" aria-selected="false" tabindex="-1" aria-controls="audio-panel" data-audio="credits">Créditos <span class="audio-count" aria-hidden="true"></span></button><button type="button" class="audio-tab" id="audio-beats" role="tab" aria-selected="false" tabindex="-1" aria-controls="audio-panel" data-audio="beats">Beat Tape <span class="audio-count" aria-hidden="true"></span></button></div><div class="sound-panel" id="audio-panel" role="tabpanel" aria-labelledby="audio-mix"><div class="record-art"><div class="record"><div class="record-center" id="record-center" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#icon-mixer"/></svg></div></div><div class="art-label">Y4NDRO / AUDIO ARCHIVE</div></div><div class="playlist"><div class="playlist-top"><span id="audio-heading">MIX &amp; MASTER</span><span>♫</span></div><details id="notice">
+<summary>Aviso sobre las mezclas</summary>
+<div class="notice-body">
+<p>Este portafolio tiene como objetivo mostrar exclusivamente mis habilidades, técnicas y criterio en mezcla de audio.</p>
+<p>Algunas de las canciones incluidas en este portafolio no son producciones originales en las que yo haya participado, por lo que no me atribuyo créditos de composición, grabación, producción, interpretación ni propiedad sobre dichas obras.</p>
+<p>Los multitracks utilizados para realizar estas mezclas fueron obtenidos de recursos educativos, bibliotecas de multitracks disponibles en línea o proporcionados por mis profesores con fines académicos y de práctica.</p>
+<p>A menos que se indique lo contrario, mi participación en estos proyectos se limita al proceso de mezcla, incluyendo aspectos como balance de niveles, paneo, ecualización, compresión, procesamiento dinámico, efectos, automatización y tratamiento sonoro general.</p>
+<p>Todos los derechos y créditos originales pertenecen a sus respectivos artistas, compositores, productores, músicos, ingenieros y titulares de derechos de autor.</p>
+<p>Estas mezclas se presentan únicamente con fines educativos y de portafolio, con el propósito de demostrar mis habilidades técnicas, desarrollo y enfoque creativo en la mezcla de audio.</p>
+</div>
+</details><div id="genre-filters" class="genre-filters" role="group" aria-label="Filtrar por género"></div><div id="tracks" aria-live="polite"><p class="empty">Próximamente: nuevos tracks.</p></div></div></div>
+</section>
+<section class="contact section" id="contacto">
+<div><h2>Contacto</h2><p>Para cotizar una mezcla, masterización o beat.</p></div>
+<div class="contact-links"><a class="contact-icon" href="https://wa.me/525582104381?text=Hola%2C%20Santiago.%20Vi%20tu%20portafolio%20y%20me%20interesa%20trabajar%20contigo%20en%20un%20proyecto%20musical.%20%C2%BFPodr%C3%ADas%20compartirme%20tu%20disponibilidad%20y%20c%C3%B3mo%20podemos%20empezar%3F" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" title="WhatsApp"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20.5 11.8a8.5 8.5 0 0 1-12.8 7.4L3 20.5l1.3-4.6A8.5 8.5 0 1 1 20.5 11.8Z" stroke="currentColor" stroke-width="1.8"/><path d="M8 7.5c-.5.1-1.1 1.1-.8 2.4.7 2.6 3.8 5.5 6.6 6 .9.2 2-.4 2.3-1.1l.2-.7-2.5-1.2-.9 1c-1.5-.5-2.7-1.6-3.3-3.1l.7-.9L9.2 7.4Z" fill="currentColor"/></svg></a><a class="contact-icon" href="https://www.instagram.com/santiago_orradre/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a><a class="contact-icon" href="https://www.tiktok.com/@y4ndro_music" target="_blank" rel="noopener noreferrer" aria-label="TikTok" title="TikTok"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 2h3.2c.3 2.5 1.8 4.2 4.3 4.6v3.2a8 8 0 0 1-4.3-1.4v7.2a6.5 6.5 0 1 1-6.5-6.5c.4 0 .8 0 1.2.1v3.4a3.2 3.2 0 1 0 2.1 3V2z"/></svg></a></div>
+</section>
+</main>
+<footer class="footer-simple">© Y4NDRO Producciones</footer>
+</body></html>
